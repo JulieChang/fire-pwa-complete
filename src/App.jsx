@@ -5,11 +5,12 @@ import { articles } from "./articles";
 import "./App.css";
 import { defaultInputs, calculatePlan, normalizeInputs, validateInputs, TAIWAN_OFFICIAL_SOURCE_NOTE } from "./finance.js";
 import { SITE_URL } from "./seo.js";
+import { CALCULATED_KEY, DRAFT_KEY, readDiagnosticInputs } from "./diagnosis-storage.js";
+import { defaultAssumptions, simulateScenario } from "./planning.js";
 import MethodologyContent from "./MethodologyContent.jsx";
 import {DailyDashboard,PlanningWorkspace} from "./Workspace.jsx";
 
 const isDev = typeof window !== "undefined" && window.location.search.includes("dev");
-const STORAGE_KEY = "finopsPlannerInputsV3";
 
 const householdOptions = {
   single: "單身 / 自己負擔自己",
@@ -35,15 +36,6 @@ const formatNTD = (value) => {
 const formatPercent = (value, digits = 1) => `${(Number(value) || 0).toFixed(digits)}%`;
 const clamp = (value, min = 0, max = 100) => Math.min(Math.max(Number(value) || 0, min), max);
 const toNumber = (value) => Number(value) || 0;
-
-const getInitialInputs = () => {
-  try {
-    const saved = window.localStorage.getItem(STORAGE_KEY);
-    return saved ? normalizeInputs(JSON.parse(saved)) : defaultInputs;
-  } catch {
-    return defaultInputs;
-  }
-};
 
 function SiteHeader() {
   return (
@@ -194,16 +186,19 @@ function HomePage() {
   const [hasCalculated, setHasCalculated] = useState(false);
   const [errors, setErrors] = useState([]);
   useEffect(() => {
-    const saved = getInitialInputs();
-    setInputs(saved);
-    setCalculatedInputs(saved);
+    try {
+      const saved = readDiagnosticInputs(window.localStorage);
+      setInputs(saved.draft);
+      setCalculatedInputs(saved.confirmed);
+      setHasCalculated(saved.hasCalculated);
+    } catch { /* browser storage may be unavailable */ }
   }, []);
 
 
   const update = (key, value) => {
     const next = { ...inputs, [key]: value };
     setInputs(next);
-    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+    try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify(next)); } catch { /* ignore */ }
   };
 
   const handleCalculate = () => {
@@ -211,9 +206,9 @@ function HomePage() {
     setErrors(issues);
     if (issues.length) return;
     setCalculatedInputs(normalizeInputs(inputs));
-    try { window.localStorage.setItem("finopsCalculatedInputsV1", JSON.stringify(normalizeInputs(inputs))); } catch { /* browser storage may be unavailable */ }
+    try { window.localStorage.setItem(CALCULATED_KEY, JSON.stringify(normalizeInputs(inputs))); } catch { /* browser storage may be unavailable */ }
     setHasCalculated(true);
-    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(inputs)); } catch { /* ignore */ }
+    try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify(inputs)); } catch { /* ignore */ }
     setTimeout(() => document.getElementById("diagnosis-report")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
   };
 
@@ -222,7 +217,7 @@ function HomePage() {
     setInputs(defaultInputs);
     setCalculatedInputs(defaultInputs);
     setHasCalculated(false);
-    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultInputs)); window.localStorage.setItem("finopsCalculatedInputsV1",JSON.stringify(defaultInputs)); } catch { /* ignore */ }
+    try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify(defaultInputs)); window.localStorage.removeItem(CALCULATED_KEY); } catch { /* ignore */ }
   };
 
   const result = useMemo(() => calculatePlan(calculatedInputs), [calculatedInputs]);
@@ -452,7 +447,7 @@ function HomePage() {
           {errors.length > 0 && <div role="alert" className="validation-errors">{errors.map(error => <p key={error}>{error}</p>)}</div>}
           <button className="calculate-button" onClick={handleCalculate}>計算我的財務診斷</button>
           <button className="reset-button" onClick={resetToDefault}>恢復 30 歲預設範例</button>
-          <p>{isDirty ? "資料已修改但尚未重新計算；請按上方藍色按鈕更新診斷報告。" : hasCalculated ? "已依目前輸入資料更新下方診斷報告。" : "下方顯示目前載入的試算；修改欄位後請按計算更新報告。"}</p>
+          <p>{isDirty ? "草稿尚未套用：這份報告仍使用上次計算資料，未計算過則顯示示例。請按「計算我的財務診斷」更新。" : hasCalculated ? "已依目前輸入資料更新下方診斷報告。" : "下方顯示目前載入的試算；修改欄位後請按計算更新報告。"}</p>
         </div>
       </section>
 
@@ -596,6 +591,44 @@ function BlogIndexPage() {
   );
 }
 
+function CashRunwayTool() {
+  const [cash, setCash] = useState(180000);
+  const [expenses, setExpenses] = useState(33000);
+  const [lostIncomeCosts, setLostIncomeCosts] = useState(0);
+  const bufferedCash = Math.max(0, cash - lostIncomeCosts);
+  const months = expenses > 0 ? bufferedCash / expenses : null;
+  return (
+    <section id="runway-calculator" className="article-section cta-box">
+      <h2>轉職空窗試算：我的存款能撐多久？</h2>
+      <p>先扣掉找工作期間的一次性必要開銷，再用剩餘現金除以每月必要支出。這個工具不儲存輸入，也不會改動已存的診斷或 FIRE 方案。</p>
+      <div className="input-grid">
+        <MoneyInput label="可動用現金" value={cash} onChange={setCash} className="input-card" defaultUnit={10000} />
+        <MoneyInput label="每月必要支出" value={expenses} onChange={setExpenses} className="input-card" />
+        <MoneyInput label="空窗期一次性開銷" value={lostIncomeCosts} onChange={setLostIncomeCosts} className="input-card" />
+      </div>
+      <p role="status">{months === null ? "請輸入大於 0 的每月必要支出。" : <>這段空窗可用 {formatNTD(bufferedCash)}，約可支付 <strong>{months.toFixed(1)} 個月</strong>必要支出。{lostIncomeCosts > cash ? `一次性開銷另有 ${formatNTD(lostIncomeCosts - cash)} 缺口。` : ""}</>}</p>
+      <p className="muted">以零收入、支出不變為假設；不含尚未入帳的資遣費或獎金，也不把投資部位或已保留的旅遊基金當現金。</p>
+      <p><a href="/planning">進一步比較轉職或自雇情境</a> · <a href="/diagnosis#calculator">建立完整診斷</a></p>
+    </section>
+  );
+}
+
+function EarlyRetirementCase() {
+  const inputs = { ...defaultInputs, monthlyIncome: 65000, currentCash: 300000 };
+  const base = defaultAssumptions(inputs, "2026-12");
+  const cases = [60, 55].map(retirementAge => simulateScenario(inputs, { ...base, retirementAge }));
+  return (
+    <section className="article-section cta-box">
+      <h2>同一份預算，55 歲和 60 歲退休有什麼差別？</h2>
+      <p>以下是可重算的本站示例，不是真人資料。30 歲、月薪實領 6.5 萬、必要支出 3.3 萬；可用現金 30 萬、投資資產 30 萬、旅遊基金 1.5 萬，無貸款。退休前每月投入 {formatNTD(base.monthlyContribution)}，每年 12 月入帳獎金 9.6 萬、獎金投入上限 70%，每年 6 月旅遊預算 6 萬。</p>
+      <p>起算為 2026 年 12 月，年化總報酬 6%、通膨 2%，退休月支出以今天的 5 萬元起算並隨通膨調整，推估至 95 歲。兩案只改退休年齡，不預測實際報酬。</p>
+      <ul>{cases.map((result, i) => <li key={i}><strong>{i === 0 ? 60 : 55} 歲退休</strong>：退休投資資產約 {formatNTD(result.retirementInvestments)}；{result.firstShortfall ? `首次出現支出缺口為 ${result.firstShortfall}。` : "推估期間內未出現支出缺口。"}</li>)}</ul>
+      <p>比較時，先看提早退休後首次出現缺口的時間，再單獨調整月支出或退休年齡；不要同時把預期報酬調高，否則看不出是哪個假設改變了結果。退休資產是各自退休時的名目值，不能直接當成同一年購買力比較。</p>
+      <p><a href="/planning">用自己的資料建立兩個 FIRE 方案</a> · <a href="/methodology">查看逐月模型與限制</a></p>
+    </section>
+  );
+}
+
 function ArticlePage({ slug }) {
   const article = articles.find((item) => item.slug === slug);
   if (!article) {
@@ -608,6 +641,8 @@ function ArticlePage({ slug }) {
       <p className="article-desc">{article.description}</p>
       <p className="muted">內容提供：Personal FinOps Planner · 最後更新：{article.updatedAt}</p>
       <p className="source-note">文中案例均為假設情境。<a href="/methodology">查看本站計算口徑與限制</a></p>
+      {slug === "cash-runway" && <CashRunwayTool />}
+      {slug === "financial-freedom" && <EarlyRetirementCase />}
       <HomeButton />
       <nav className="article-toc" aria-label="文章目錄"><strong>本文內容</strong><ol>{article.sections.map((section, index) => <li key={section.heading}><a href={`#section-${index + 1}`}>{section.heading}</a></li>)}</ol></nav>
       {article.sections.map((section, index) => (

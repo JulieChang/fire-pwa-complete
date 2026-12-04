@@ -83,7 +83,7 @@ export const articles = [
     "category": "緊急預備金",
     "title": "現金安全水位怎麼算？上班族緊急預備金與現金流管理指南",
     "description": "用每月必要支出、家庭責任與收入穩定性，估算你需要幾個月的現金安全水位。",
-    "updatedAt": "2026-09-09",
+    "updatedAt": "2026-12-04",
     "sections": [
       {
         "heading": "現金安全水位的定義",
@@ -345,7 +345,7 @@ export const articles = [
     "category": "財務自由",
     "title": "財務自由要準備多少錢？用 25 倍年支出估算退休目標",
     "description": "用目標月支出、25 倍年支出與投資資產，估算距離財務自由還有多遠。",
-    "updatedAt": "2026-09-09",
+    "updatedAt": "2026-12-04",
     "sections": [
       {
         "heading": "財務自由不是不用工作",

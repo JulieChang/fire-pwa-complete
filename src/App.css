@@ -876,3 +876,6 @@ summary { cursor: pointer; font-weight: 900; }
 .validation-errors p { margin: 4px 0; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition-duration: 0.01ms !important; } }
 @media print { .skip-link, .site-header, .calculator-actions, .share-buttons { display: none !important; } .article-toc { break-inside: avoid; } }
+
+#runway-calculator { scroll-margin-top: 140px; }
+#runway-calculator .input-grid { margin-block: 1rem; }

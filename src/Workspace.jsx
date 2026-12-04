@@ -16,6 +16,7 @@ import {
   snapshotDeviation,
 } from "./plan-store.js";
 import { buildFactDraft } from "./content-facts.js";
+import { readDiagnosticInputs } from "./diagnosis-storage.js";
 import "./workspace.css";
 const money = (v) =>
   v === null
@@ -33,13 +34,8 @@ const monthNow = () =>
     month: "2-digit",
   }).format(new Date());
 function readInputs() {
-  const saved =
-    localStorage.getItem("finopsCalculatedInputsV1") ||
-    localStorage.getItem("finopsPlannerInputsV3");
-  return {
-    inputs: saved ? normalizeInputs(JSON.parse(saved)) : defaultInputs,
-    example: !saved,
-  };
+  const { confirmed, hasCalculated } = readDiagnosticInputs(localStorage);
+  return { inputs: confirmed, example: !hasCalculated };
 }
 function useRecords() {
   const [records, setRecords] = useState(emptyStore),
@@ -114,6 +110,10 @@ export function DailyDashboard() {
         <p className="eyebrow">Personal FinOps · {date || "每日回顧"}</p>
         <h1>今天，掌握自己的財務節奏</h1>
         <p>看懂目前狀態，決定下一步。深入比較，留在情境與 FIRE 規劃。</p>
+        <nav className="os-actions" aria-label="快速開始">
+          <a className="primary-button" href="/blog/cash-runway#runway-calculator">先算現金能撐幾個月</a>
+          <a href="/diagnosis#calculator">更新完整財務資料</a>
+        </nav>
       </header>
       <p className="os-status">
         {data.example
