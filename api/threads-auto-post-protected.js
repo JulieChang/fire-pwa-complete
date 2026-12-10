@@ -155,16 +155,7 @@ function getContentFormatFromRequest(req) {
 
 export function isAuthorized(req, cronSecret) {
   if (!cronSecret || !cronSecret.trim()) return false;
-
-  const authHeader = req.headers?.authorization;
-  const querySecret = req.query?.secret;
-  const bodySecret = req.body?.secret;
-
-  return (
-    authHeader === `Bearer ${cronSecret}` ||
-    querySecret === cronSecret ||
-    bodySecret === cronSecret
-  );
+  return req.headers?.authorization === `Bearer ${cronSecret}`;
 }
 
 function buildTrackingUrl(topic, variant, contentFormat) {

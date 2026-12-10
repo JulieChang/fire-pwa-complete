@@ -18,10 +18,21 @@ test('authorization accepts the Vercel cron bearer token', () => {
   assert.equal(isAuthorized(req, secret), true);
 });
 
-test('authorization accepts the existing manual query-secret flow', () => {
-  const req = { headers: {}, query: { secret }, body: {} };
+test('authorization rejects a valid secret supplied only as a query parameter', () => {
+  assert.equal(isAuthorized({ headers: {}, query: { secret } }, secret), false);
+});
 
-  assert.equal(isAuthorized(req, secret), true);
+test('authorization rejects a valid secret supplied only in the request body', () => {
+  assert.equal(isAuthorized({ headers: {}, body: { secret } }, secret), false);
+});
+
+test('query and body credentials cannot override an incorrect bearer token', () => {
+  const req = {
+    headers: { authorization: 'Bearer wrong-secret' },
+    query: { secret },
+    body: { secret },
+  };
+  assert.equal(isAuthorized(req, secret), false);
 });
 
 test('authorization rejects an incorrect secret', () => {
